@@ -4,6 +4,7 @@ import { BoardButton, CsvButton, PrintButton } from '../components/Actions'
 import { CompareChart } from '../components/Charts'
 import { RankList } from '../components/Lists'
 import { Choice, Columns, Loading, PageHeader, Section, usePageTitle } from '../components/Page'
+import { SearchBar } from '../components/SearchBar'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent, years } from '../lib/format'
@@ -59,13 +60,15 @@ function Compare({ name }: { name: string }) {
   const largest = useResource('venues:largest', api.venues)
   const [chosen, setOther] = useState('')
   const peers = largest.data?.filter(p => p.name !== name).slice(0, 6) ?? []
-  const other = chosen || (peers[0]?.name ?? '')
+  const other = chosen && chosen !== name ? chosen : peers[0]?.name ?? ''
   const state = useResource(`compare:${name}|${other}`, s => other ? api.venueTrends([name, other], s) : Promise.resolve([]))
-  if (!peers.length) return null
   return (
-    <Section title="Compare with a large venue" note="Papers per year on the same scale">
-      <div className="chart-tools"><Choice label="Venue to compare" value={other} onChange={setOther} options={peers.map(p => ({ value: p.name, label: p.name }))} /></div>
-      {state.data ? <CompareChart data={state.data} names={[name, other]} /> : <Loading {...state} />}
+    <Section title="Compare venues" note={other && <span role="status">Papers per year compared with {other}</span>}>
+      <div className="chart-tools venue-compare">
+        {peers.length > 0 && <Choice label="Venue to compare" value={other} onChange={setOther} options={peers.map(p => ({ value: p.name, label: p.name }))} />}
+        <SearchBar label="Search for another venue" excludeVenue={name} onVenue={v => setOther(v.name)} />
+      </div>
+      {other && (state.data ? <CompareChart data={state.data} names={[name, other]} /> : <Loading {...state} />)}
     </Section>
   )
 }

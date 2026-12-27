@@ -3,6 +3,7 @@ import type { Decade, GrowthRow, VenueHeatmapPoint } from '../api'
 import { axisFor, yearTicks } from '../lib/axis'
 import { compact, full, percent } from '../lib/format'
 import { useLastCompleteYear } from '../lib/corpus'
+import { Empty } from './Page'
 import { ChartTooltip, Legend, TICK } from './YearChart'
 
 /** Shares of a whole as labelled bars. Plain HTML, so it reads as a list. */
@@ -51,23 +52,25 @@ export function CompareChart({ data, names }: { data: { year: number; venue: str
   const shown = data.filter(d => d.year <= lastComplete)
   // A venue without a row for a year had no papers, unless the year is outside its lifetime.
   const life = names.map(name => shown.filter(d => d.venue === name).map(d => d.year))
+  const missing = life.findIndex(years => !years.length)
+  if (missing >= 0) return <Empty><p>{names[missing]} has no dated papers through {lastComplete}.</p></Empty>
   const start = Math.min(...life.flat()), end = Math.max(...life.flat())
   const rows = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i).map(year => ({
     year,
     ...Object.fromEntries(names.map((name, n) => [n, year < life[n][0] || year > life[n][life[n].length - 1] ? null : shown.find(d => d.year === year && d.venue === name)?.count ?? 0])),
   }))
-  const series = names.map((label, i) => ({ key: String(i), label, color: i ? 'var(--bar-2)' : 'var(--text)' }))
+  const series = names.map((label, i) => ({ key: String(i), label, color: i ? 'var(--bar-2)' : 'var(--text)', singleYear: life[i].length === 1 }))
   return (
     <>
       <Legend series={series} />
       <div className="chart-area" style={{ height: 260 }} role="group" aria-label={`Papers per year in ${names.join(' and ')}. Use the arrow keys to read each year.`}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+          <LineChart data={rows} margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--line)" />
             <XAxis dataKey="year" tick={TICK} tickLine={false} axisLine={false} ticks={yearTicks(start, end)} interval={0} />
             <YAxis width={48} tick={TICK} tickFormatter={compact} tickLine={false} axisLine={false} {...axisFor(shown.map(d => d.count))} />
             <Tooltip isAnimationActive={false} cursor={{ stroke: 'var(--line-strong)' }} content={(p: any) => <ChartTooltip {...p} rows={d => series.map(s => ({ label: s.label, value: d[s.key] == null ? 'None' : full(d[s.key]), color: s.color }))} />} />
-            {[...series].reverse().map(s => <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 0, fill: s.color }} isAnimationActive={false} />)}
+            {[...series].reverse().map(s => <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={s.singleYear ? { r: 3, strokeWidth: 0, fill: s.color } : false} activeDot={{ r: 4, strokeWidth: 0, fill: s.color }} isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>
       </div>

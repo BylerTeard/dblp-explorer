@@ -6,9 +6,12 @@ export type Hit = { key: string; group: string; label: string; detail: string; h
 const authorHit = (a: Author): Hit => ({ key: `a${a.author_id}`, group: 'Researchers', label: a.name, detail: count(a.papers, 'paper'), href: `/authors/${a.author_id}`, author: a })
 const venueHit = (v: Venue): Hit => ({ key: `v${v.venue_id}`, group: 'Venues', label: v.name, detail: count(v.papers, 'paper'), href: `/venues/${v.venue_id}`, venue: v })
 
-export async function suggestions(query: string, mode: 'author' | 'venue' | 'all', signal: AbortSignal): Promise<Hit[]> {
+export async function suggestions(query: string, mode: 'author' | 'venue' | 'all', signal: AbortSignal, excludeVenue?: string): Promise<Hit[]> {
   if (mode === 'author') return (await api.authorSuggestions(query, 8, signal)).map(authorHit)
-  if (mode === 'venue') return (await api.venueSearch(query, signal, 8)).map(venueHit)
+  if (mode === 'venue') {
+    const venues = await api.venueSearch(query, signal, 8)
+    return venues.filter(v => v.name !== excludeVenue).map(venueHit)
+  }
   const data = await api.search(query, signal)
   return [
     ...data.authors.map(authorHit),

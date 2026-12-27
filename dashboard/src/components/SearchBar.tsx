@@ -7,12 +7,12 @@ import { Name } from './Page'
 import { TypeMark } from './Lists'
 
 type Props = { label: string; large?: boolean; shortcut?: boolean } & (
-  | { onAuthor?: (author: Author) => void; onVenue?: never }
-  | { onAuthor?: never; onVenue: (venue: Venue) => void }
+  | { onAuthor?: (author: Author) => void; onVenue?: never; excludeVenue?: never }
+  | { onAuthor?: never; onVenue: (venue: Venue) => void; excludeVenue?: string }
 )
 
 /** Global search links to records. A filter returns the chosen researcher or venue. */
-export function SearchBar({ onAuthor, onVenue, label, large = false, shortcut = false }: Props) {
+export function SearchBar({ onAuthor, onVenue, excludeVenue, label, large = false, shortcut = false }: Props) {
   const mode = onAuthor ? 'author' : onVenue ? 'venue' : 'all'
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -25,11 +25,11 @@ export function SearchBar({ onAuthor, onVenue, label, large = false, shortcut = 
   useEffect(() => {
     if (query.length < 2) return
     const controller = new AbortController()
-    suggestions(query, mode, controller.signal)
+    suggestions(query, mode, controller.signal, excludeVenue)
       .then(hits => { if (!controller.signal.aborted) setState({ query, hits }) })
       .catch(() => { if (!controller.signal.aborted) setState({ query, error: true }) })
     return () => controller.abort()
-  }, [query, mode])
+  }, [query, mode, excludeVenue])
 
   const ready = state.query === text.trim()
   const hits = ready ? state.hits ?? [] : []

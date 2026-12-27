@@ -16,6 +16,13 @@ test('venue suggestions request only venues and keep the selected record', async
   expect(hits).toMatchObject([{ venue, label: 'VLDB', detail: '2 papers' }])
 })
 
+test('comparison suggestions omit the open venue by name and preserve commas', async () => {
+  const peer = { venue_id: 9, name: 'VLDB, Workshop', papers: 1 }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([venue, { ...venue, venue_id: 8 }, peer])))
+  const hits = await suggestions('VLDB', 'venue', signal, venue.name)
+  expect(hits.map(hit => hit.venue)).toEqual([peer])
+})
+
 test('the Venues page still requests up to 50 results', async () => {
   const request = vi.fn().mockResolvedValue(Response.json([]))
   vi.stubGlobal('fetch', request)

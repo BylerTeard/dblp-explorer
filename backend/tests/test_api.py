@@ -137,6 +137,29 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(v['top_authors'], [])
         self.assertIsNone(v['first_publication_year'])
 
+    def test_venue_trends_keep_commas_in_repeated_names(self):
+        with duckdb.connect() as db:
+            db.execute("CREATE TABLE venues(venue_id INT, name VARCHAR)")
+            db.execute("INSERT INTO venues VALUES (1, 'A, B'), (2, 'C'), (3, 'D')")
+            db.execute("CREATE TABLE publications(venue_id INT, year INT)")
+            db.execute("INSERT INTO publications VALUES (1, 2020), (2, 2021), (3, 2022)")
+            with patch('backend.app.services.duckdb.get_connection', return_value=db):
+                rows = self.get('/api/venues/trends?venues=D&venue=A%2C%20B&venue=C')
+        self.assertEqual(rows, [
+            {'year': 2020, 'venue': 'A, B', 'count': 1},
+            {'year': 2021, 'venue': 'C', 'count': 1},
+            {'year': 2022, 'venue': 'D', 'count': 1},
+        ])
+
+    def test_venue_trends_legacy_names_and_limit(self):
+        url = '/api/venues/trends'
+        self.assertEqual(self.get(url + '?venues=Test%20Journal,New%20Venue'),
+                         self.get(url + '?venue=Test%20Journal&venue=New%20Venue'))
+        names = [str(i) for i in range(12)]
+        self.assertEqual(self.client.get(url, params={'venue': names}).status_code, 200)
+        self.assertEqual(self.client.get(url, params={'venue': names + ['extra']}).status_code, 422)
+        self.assertEqual(self.client.get(url, params={'venue': names, 'venues': 'extra'}).status_code, 422)
+
     def test_rising_boundaries_and_zero_history(self):
         d = self.get('/api/authors/rising?minimum_recent=1')
         self.assertEqual((d['recent_start'], d['recent_end']), (self.start, self.end))

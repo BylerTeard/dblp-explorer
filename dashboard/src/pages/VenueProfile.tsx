@@ -52,9 +52,8 @@ function Compare({ name }: { name: string }) {
   const [chosen, setOther] = useState('')
   const peers = largest.data?.filter(p => p.name !== name).slice(0, 6) ?? []
   const other = chosen || (peers[0]?.name ?? '')
-  const state = useResource(`compare:${name}|${other}`, s => other ? api.venueTrends(`${name},${other}`, s) : Promise.resolve([]))
-  // The API takes a comma between names, so a name that has one cannot be compared.
-  if (!peers.length || name.includes(',')) return null
+  const state = useResource(`compare:${name}|${other}`, s => other ? api.venueTrends([name, other], s) : Promise.resolve([]))
+  if (!peers.length) return null
   return (
     <Section title="Compare with a large venue" note="Papers per year on the same scale">
       <div className="chart-tools"><Choice label="Venue to compare" value={other} onChange={setOther} options={peers.map(p => ({ value: p.name, label: p.name }))} /></div>

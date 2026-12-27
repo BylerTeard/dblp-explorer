@@ -554,8 +554,11 @@ export const api = {
   venueSearch: (q: string, signal?: AbortSignal) => get<Venue[]>(`/api/venues/search?q=${encodeURIComponent(q)}&limit=50`, signal),
   venueGrowth: (params: { sort: SortKey; order: Order; offset?: number; limit: number; minimum_historical: number }, signal?: AbortSignal) =>
     get<GrowthPage>(`/api/venues/growth?sort=${params.sort}&order=${params.order}&offset=${params.offset ?? 0}&limit=${params.limit}&minimum_historical=${params.minimum_historical}`, signal),
-  venueTrends: (venues: string, signal?: AbortSignal) =>
-    get<{ year: number; venue: string; count: number }[]>(`/api/venues/trends?venues=${encodeURIComponent(venues)}`, signal),
+  venueTrends: (venues: string[], signal?: AbortSignal) => {
+    const q = new URLSearchParams()
+    for (const venue of venues) q.append('venue', venue)
+    return get<{ year: number; venue: string; count: number }[]>(`/api/venues/trends?${q}`, signal)
+  },
   venueHeatmap: (params?: { venues?: string; start_year?: number; end_year?: number }, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params?.venues) q.set('venues', params.venues)

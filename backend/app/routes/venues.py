@@ -28,8 +28,10 @@ def growth(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le
 
 
 @router.get('/trends')
-def trends(venues: str | None = Query(None, max_length=1500), limit: int = Query(6, ge=1, le=12)):
-    selected = list(dict.fromkeys(s.strip() for s in (venues or '').split(',') if s.strip()))
+def trends(venues: str | None = Query(None, max_length=1500), limit: int = Query(6, ge=1, le=12),
+           venue: list[str] | None = Query(None, description='Repeat for each venue name, including names with commas')):
+    names = (venues or '').split(',') + (venue or [])
+    selected = list(dict.fromkeys(s.strip() for s in names if s.strip()))
     if len(selected) > 12:
         raise HTTPException(422, 'Select at most 12 venues')
     if not selected:

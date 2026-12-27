@@ -573,6 +573,26 @@ class IntelligenceAPI(TestCase):
         self.assertIsNone(years[-1])
         self.assertEqual(years[:-1], sorted(years[:-1], reverse=True))
 
+    def test_publications_filter_by_record_group(self):
+        types = ['article', 'inproceedings', 'phdthesis', 'mastersthesis',
+                 'incollection', 'book', 'proceedings', None, 'unknown']
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('UPDATE publications SET type = ? WHERE publication_id = ?',
+                           [(kind, i) for i, kind in enumerate(types, 1)])
+
+        url = '/api/publications/search?record_group='
+        for group, ids in [('journal', [1]), ('conference', [2]), ('thesis', [3, 4]),
+                           ('book', [5, 6, 7, 8, 9])]:
+            with self.subTest(group=group):
+                result = self.get(url + group)
+                self.assertEqual(result['total'], len(ids))
+                self.assertCountEqual([p['publication_id'] for p in result['items']], ids)
+
+        page = self.get(url + f'book&start_year={self.end}&end_year={self.end + 1}&limit=1&offset=1')
+        self.assertEqual(page['total'], 2)
+        self.assertEqual([p['publication_id'] for p in page['items']], [5])
+        self.assertEqual(self.client.get(url + 'article').status_code, 422)
+
     def test_data_quality_is_measured_from_the_database(self):
         audits = {a['metric']: a for a in self.get('/api/data-quality')['audits']}
         self.assertEqual(audits['Has a publication year']['completeness_percentage'], 88.89)

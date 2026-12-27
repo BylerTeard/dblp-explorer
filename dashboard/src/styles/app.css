@@ -116,6 +116,7 @@ main { display: flex; flex-direction: column; width: 100%; max-width: 1200px; mi
 .field { display: grid; gap: 4px; flex: 1 1 170px; max-width: 280px; align-content: start; }
 .field > span { font-size: 13px; line-height: 18px; color: var(--text-2); }
 .field.year { flex: 0 1 100px; }
+.field.record-type { flex-basis: max-content; }
 .field select, .field input { width: 100%; }
 .chosen { justify-content: space-between; gap: 8px; padding: 0 12px; background: var(--raise); overflow: hidden; }
 .chosen b { font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

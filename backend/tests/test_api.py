@@ -414,6 +414,12 @@ class IntelligenceAPI(TestCase):
             c.close()
         with self.assertRaises(ValueError):
             query('DELETE FROM publications')
+        with self.assertRaises(ValueError):
+            query('DELETE FROM publications', cache=False)
+        sql = 'SELECT 1 AS value'
+        cached = query(sql)
+        self.assertIsNot(query(sql, cache=False), cached)
+        self.assertIs(query(sql), cached)
         clear_cache()
         first = self.get('/api/authors/top')
         with patch('backend.app.services.duckdb.get_connection', side_effect=AssertionError('Cache miss')):
@@ -648,6 +654,37 @@ class IntelligenceAPI(TestCase):
         self.assertEqual([node['author_id'] for node in data['nodes']], [2, 1, 3])
         self.assertEqual([link['shared_papers'] for link in data['links']], [2, 1])
         self.assertFalse(self.client.get('/api/bridge?source=2&target=4').json()['found'])
+
+    def test_bridge_keeps_a_low_weight_shortcut_beyond_the_first_10000_edges(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            # 2 -> 1 -> 3 is shorter than the heavier 2 -> 4 -> 5 -> 3.
+            db.execute('INSERT INTO author_collaboration VALUES (2,4,5), (4,5,5), (3,5,5)')
+            db.execute('INSERT INTO author_collaboration SELECT 2, id, 3 FROM range(10, 10010) t(id)')
+        data = self.get('/api/bridge?source=2&target=3&max_hops=2')
+        self.assertEqual([node['author_id'] for node in data['nodes']], [2, 1, 3])
+        self.assertEqual([link['shared_papers'] for link in data['links']], [2, 1])
+
+    def test_bridge_hop_limit_and_equal_length_paths(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute('INSERT INTO author_collaboration VALUES (1,5,1), (4,5,1), (3,4,1)')
+        url = '/api/bridge?source=2&target=4'
+        self.assertFalse(self.get(url + '&max_hops=2')['found'])
+        for _ in range(2):
+            clear_cache()
+            data = self.get(url + '&max_hops=3')
+            self.assertEqual(data['hops'], 3)
+            self.assertEqual([node['author_id'] for node in data['nodes']], [2, 1, 3, 4])
+            self.assertEqual([(link['source'], link['target']) for link in data['links']],
+                             [(2, 1), (1, 3), (3, 4)])
+
+    def test_bridge_reports_an_incomplete_search_instead_of_no_path(self):
+        # Each layer fits separately (one edge, then two), but not together.
+        with patch('backend.app.routes.bridge.MAX_BRIDGE_EDGES', 2):
+            response = self.client.get('/api/bridge?source=2&target=3')
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('search limit', response.json()['detail'])
+        with patch('backend.app.routes.bridge.MAX_BRIDGE_EDGES', 3):
+            self.assertTrue(self.get('/api/bridge?source=2&target=3')['found'])
 
     # Without this, a key in .env would send the questions to a real model.
     @patch.object(agentic_rag, 'is_agentic_rag_ready', return_value=False)

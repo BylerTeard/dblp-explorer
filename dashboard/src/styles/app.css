@@ -292,6 +292,7 @@ h3 + .bar-list { margin-top: 12px; }
 .ask > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 8px 8px 18px; }
 .examples li { border-top: 1px solid var(--line); }
 .examples button { width: 100%; justify-content: flex-start; padding: 9px 0; font-weight: 400; text-align: left; white-space: normal; text-decoration-color: transparent; }
+.assistant-stopped { margin-top: 12px; }
 .assistant-wait { margin-top: 32px; }
 .assistant-wait p { margin-bottom: 14px; color: var(--text-2); }
 .answer { margin-top: 32px; }

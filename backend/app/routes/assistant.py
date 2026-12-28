@@ -598,7 +598,12 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                            sources=[_source(tools.Evidence('paper', row)) for row in rows],
                            calculations=[_calculation(evidence)])
 
-        pair_match = re.search(r'^\s*(?:did\s+)?(.+?)\s+(?:and|&)\s+(.+?)\s+(?:coauthor|co-authored|publish together|write papers together)(?:\s+(?:any|a)\s+)?(?:papers|publications)?[?!.]*\s*$', q, re.I)
+        # Require a shared action: a single venue name can also contain "and".
+        pair_match = re.search(
+            r'^\s*(?:(?:how\s+many\s+(?:papers|publications)\s+)?(?:did|have)\s+)?'
+            r'(.+?)\s+(?:and|&)\s+(.+?)\s+'
+            r'(?:co-?author(?:ed)?|(?:publish(?:ed)?|write|written)(?:\s+papers)?\s+together)'
+            r'(?:\s+(?:(?:any|a)\s+)?(?:papers?|publications?))?[?!.]*\s*$', q, re.I)
         if pair_match:
             names = [part.strip().strip('“”\"\'') for part in pair_match.groups()]
             resolved = []

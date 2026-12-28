@@ -434,6 +434,39 @@ class IntelligenceAPI(TestCase):
         self.assertIn('New Researcher has 4 distinct', self.ask('How many papers did New Researcher publish?')['answer'])
         self.assertEqual(self.ask('How many papers did Nobody Known publish?')['status'], 'not_found')
 
+    def test_assistant_counts_shared_papers(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+
+        pair = 'New Researcher and Example Author 0001'
+        for question in (f'Did {pair} publish together?',
+                         f'How many papers did {pair} write together?',
+                         f'How many publications did {pair} coauthor?',
+                         f'How many papers have {pair} written together?'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'][0]['result']['shared_count'], 1)
+                self.assertEqual(answer['calculations'][0]['filters']['author_ids'], [3, 1])
+
+    def test_assistant_identifies_only_the_missing_coauthor(self):
+        for question in ('How many papers did Nobody Known and New Researcher write together?',
+                         'How many publications did New Researcher and Nobody Known coauthor?'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'not_found')
+                self.assertIn('Nobody Known', answer['answer'])
+                self.assertNotIn('New Researcher', answer['answer'])
+                self.assertEqual(answer['calculations'][0]['filters']['exact_value'], 'Nobody Known')
+
+    def test_assistant_counts_one_venue_with_and_in_its_name(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE venues SET name='Research and Development' WHERE venue_id=2")
+        answer = self.ask('How many papers did Research and Development publish?')
+        self.assertEqual(answer['status'], 'answered', answer)
+        self.assertEqual(answer['sources'][0]['kind'], 'venue')
+        self.assertEqual(answer['calculations'][0]['result']['publication_count'], 4)
+
     def test_assistant_counts_papers_in_one_year(self):
         answer = self.ask('How many papers did New Researcher publish in 2020?')
         self.assertEqual(answer['status'], 'answered')

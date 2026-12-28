@@ -527,11 +527,12 @@ export const api = {
   types: (signal?: AbortSignal) => get<PublicationType[]>('/api/publications/types', signal),
   typesTimeline: (signal?: AbortSignal) => get<PublicationTypeTimelinePoint[]>('/api/publications/types/timeline', signal),
   authors: (signal?: AbortSignal) => get<Author[]>('/api/authors/top?limit=10', signal),
-  researchersCatalog: (params?: { q?: string; career_stage?: string; min_publications?: number; sort_by?: ResearcherSort; order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
+  researchersCatalog: (params?: { q?: string; career_stage?: string; min_publications?: number; topic_id?: number; sort_by?: ResearcherSort; order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params?.q) q.set('q', params.q)
     if (params?.career_stage) q.set('career_stage', params.career_stage)
     if (params?.min_publications) q.set('min_publications', String(params.min_publications))
+    if (params?.topic_id) q.set('topic_id', String(params.topic_id))
     if (params?.sort_by) q.set('sort_by', params.sort_by)
     if (params?.order) q.set('order', params.order)
     if (params?.limit) q.set('limit', String(params.limit))

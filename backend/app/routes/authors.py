@@ -39,12 +39,13 @@ def catalog(
     q: str | None = Query(None, max_length=120),
     career_stage: Literal['All', 'Early-Career', 'Mid-Career', 'Senior'] = 'All',
     min_publications: int = Query(1, ge=1, le=10000),
+    topic_id: int | None = Query(None, ge=1, le=2**63 - 1),
     sort_by: Literal['name', 'papers'] = 'papers',
     order: Literal['asc', 'desc'] = 'desc',
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0, le=10000000)
 ):
-    """Browse and search researchers by name, career stage and publication count."""
+    """Browse and search researchers by name, career stage, publication count and most frequent topic."""
     clauses = ['a.publication_count >= ?']
     params: list[object] = [min_publications]
 
@@ -54,6 +55,9 @@ def catalog(
     if career_stage != 'All':
         clauses.append('m.career_stage = ?')
         params.append(career_stage)
+    if topic_id is not None:
+        clauses.append('m.primary_topic = (SELECT topic_name FROM topics WHERE topic_id = ?)')
+        params.append(topic_id)
 
     where = ' AND '.join(clauses)
     direction = 'ASC' if order == 'asc' else 'DESC'

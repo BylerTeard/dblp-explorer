@@ -148,6 +148,28 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual([r[key] for r in self.get(url + 'REED&limit=2')], expected[:2])
                 self.assertEqual([r[key] for r in self.get(url + 'r%25_')], [15])
 
+    def test_researcher_catalog_filters_by_most_frequent_topic(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("""INSERT INTO author_momentum (author_id, primary_topic)
+                          VALUES (1, 'Artificial Intelligence'), (2, 'Computer Vision')""")
+            # Author 1 has a Computer Vision paper, but it is not their main topic.
+            db.execute("INSERT INTO author_topics VALUES (1, 2, 1, 20.0)")
+
+        url = '/api/authors/catalog?topic_id=2'
+        result = self.get(url)
+        self.assertEqual(result['total'], 2)
+        self.assertEqual([(a['author_id'], a['primary_topic']) for a in result['items']],
+                         [(3, 'Computer Vision'), (2, 'Computer Vision')])
+        page = self.get(url + '&limit=1&offset=1')
+        self.assertEqual(page['total'], 2)
+        self.assertEqual(page['items'], result['items'][1:])
+        filtered = self.get(url + '&min_publications=3')
+        self.assertEqual(filtered['total'], 1)
+        self.assertEqual(filtered['items'], result['items'][:1])
+        missing = self.get('/api/authors/catalog?topic_id=999')
+        self.assertEqual((missing['total'], missing['items']), (0, []))
+        self.assertEqual(self.client.get('/api/authors/catalog?topic_id=' + '9' * 200).status_code, 422)
+
     def test_longest_active_requires_twenty_papers_and_counts_both_years(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             for author_id, papers, start in [(11, 19, 1950), (12, 20, 2000), (13, 21, 2010)]:

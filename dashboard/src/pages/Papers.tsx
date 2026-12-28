@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type Author, type Topic } from '../api'
+import { api, type Author, type PublicationItem, type Topic } from '../api'
 import { CopyLinkButton, CsvButton, PrintButton } from '../components/Actions'
 import { Pagination, PastLastPage } from '../components/DataTable'
 import { RecordList } from '../components/Lists'
@@ -11,6 +11,7 @@ import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
 import { yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
+import { paperFilterNames } from '../lib/paperFilterNames'
 import { readPagination } from '../lib/pagination'
 import { useUrlState } from '../lib/urlState'
 
@@ -74,6 +75,10 @@ export default function Papers() {
   }
   const reversed = Boolean(params.start_year && params.end_year && params.start_year > params.end_year)
   const state = useResource(`papers:${JSON.stringify(params)}`, s => api.publicationsSearch(params, s))
+  // Keep the names visible while the next page of papers loads.
+  const [lastPage, setLastPage] = useState<PublicationItem[]>([])
+  useEffect(() => { if (state.data) setLastPage(state.data.items) }, [state.data])
+  const names = paperFilterNames(filters, state.data?.items, state.error ? [] : lastPage)
   const shown = state.data && offset < state.data.total ? state.data.items : []
   const filtered = filters.q || filters.author_id || filters.venue_id || filters.topic_id || filters.start_year || filters.end_year
 
@@ -95,10 +100,10 @@ export default function Papers() {
         <input type="search" spellCheck={false} aria-label="Words from the title" placeholder="Words from the title" value={filters.q} maxLength={120} onChange={e => change({ q: e.target.value })} />
       </div>
       <div className="filters">
-        <PaperFilter label="Researcher" selected={filters.author_id ? filters.author || `Researcher ${filters.author_id}` : ''} onRemove={() => change({ author: '', author_id: '' })}>
+        <PaperFilter label="Researcher" selected={names.author} onRemove={() => change({ author: '', author_id: '' })}>
           {onChoose => <SearchBar label="Any researcher" onAuthor={(a: Author) => { onChoose(); change({ author: a.name, author_id: String(a.author_id) }) }} />}
         </PaperFilter>
-        <PaperFilter label="Venue" selected={filters.venue_id ? filters.venue || `Venue ${filters.venue_id}` : ''} onRemove={() => change({ venue: '', venue_id: '' })}>
+        <PaperFilter label="Venue" selected={names.venue} onRemove={() => change({ venue: '', venue_id: '' })}>
           {onChoose => <SearchBar label="Any venue" onVenue={v => { onChoose(); change({ venue: v.name, venue_id: String(v.venue_id) }) }} />}
         </PaperFilter>
         <label className="field"><span>Topic</span>

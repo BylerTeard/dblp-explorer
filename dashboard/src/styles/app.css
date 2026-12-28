@@ -219,6 +219,7 @@ td a { text-decoration-color: transparent; }
 
 /* ---------- Charts ---------- */
 .chart-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-bottom: 12px; font-size: 13px; }
+.venue-compare-label { overflow-wrap: anywhere; }
 .venue-compare .choice button { height: auto; padding-block: 4px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .venue-compare .search { flex: 1 1 320px; margin-left: 10px; }
 .venue-compare .search-results { min-width: 0; overflow-wrap: anywhere; }

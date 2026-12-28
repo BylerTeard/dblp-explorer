@@ -53,7 +53,10 @@ export function CompareChart({ data, names }: { data: { year: number; venue: str
   // A venue without a row for a year had no papers, unless the year is outside its lifetime.
   const life = names.map(name => shown.filter(d => d.venue === name).map(d => d.year))
   const missing = life.findIndex(years => !years.length)
-  if (missing >= 0) return <Empty><p>{names[missing]} has no dated papers through {lastComplete}.</p></Empty>
+  if (missing >= 0) return (
+    <Empty><p className="venue-compare-label">{names[missing]} has no dated papers through {lastComplete}.
+      {missing === 1 && ' Check the venue name or choose another venue.'}</p></Empty>
+  )
   const start = Math.min(...life.flat()), end = Math.max(...life.flat())
   const rows = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i).map(year => ({
     year,

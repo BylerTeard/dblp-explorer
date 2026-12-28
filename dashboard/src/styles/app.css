@@ -126,6 +126,7 @@ main { display: flex; flex-direction: column; width: 100%; max-width: 1200px; mi
 /* ---------- Search ---------- */
 .search { position: relative; }
 .search input { width: 100%; }
+.search > .note:not(:empty) { margin-top: 6px; }
 .search[data-large='true'] input { height: 52px; padding: 0 18px; font-size: 16px; border-color: var(--text); border-radius: 10px; }
 .search kbd { position: absolute; right: 14px; top: 16px; font: 400 12px/18px var(--mono); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-2); background: var(--card); pointer-events: none; }
 .search:focus-within kbd { display: none; }

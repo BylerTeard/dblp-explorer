@@ -6,11 +6,13 @@ from ..schemas.models import (
     ResearcherCatalogPage
 )
 from ..services.duckdb import query
-from ..services.analytics import activity, growth_page, require_author, search_term
+from ..services.analytics import activity, contains, growth_page, require_author, title_terms
 from ..services.career_analytics import compute_career_intelligence
 from ..services.similarity_analytics import find_similar_researchers
 
 router = APIRouter(prefix='/api/authors', tags=['Researchers'])
+
+_NAME_MATCH = "strip_accents(a.name) ILIKE strip_accents(?) ESCAPE '!'"
 
 
 @router.get('/top', response_model=list[Author])
@@ -18,22 +20,40 @@ def top(limit: int = Query(20, ge=1, le=100)):
     return query('SELECT author_id, name, publication_count AS papers FROM author_stats ORDER BY papers DESC, author_id LIMIT ?', (limit,))
 
 
+def _name_filter(q: str) -> tuple[str, list[str]]:
+    """Match all name parts in any order, including 'Last, First'."""
+    text = ' '.join(word.removesuffix(',') for word in q.split()).strip()
+    # Keep short inputs such as 'A,' literal so a comma cannot bypass the two-character minimum.
+    terms = title_terms(text if len(text) >= 2 else q)
+    return ' AND '.join([_NAME_MATCH] * len(terms)), terms
+
+
 @router.get('/search', response_model=list[Author])
 def search(q: str = Query(min_length=2, max_length=120), limit: int = Query(20, ge=1, le=50)):
-    return query("SELECT author_id, name, publication_count AS papers FROM author_stats WHERE strip_accents(name) ILIKE strip_accents(?) ESCAPE '!' ORDER BY papers DESC, author_id LIMIT ?", (search_term(q), limit))
+    matches, terms = _name_filter(q)
+    return query(f"""SELECT author_id, name, publication_count AS papers
+        FROM author_stats a
+        WHERE {matches}
+        ORDER BY papers DESC, author_id LIMIT ?""", (*terms, limit))
 
 
 @router.get('/suggest', response_model=list[Author])
 def suggest(q: str = Query(min_length=1, max_length=120), limit: int = Query(8, ge=1, le=20)):
-    """Return a small prefix-matched author list for typeahead controls."""
-    value = q.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_')
-    return query("""SELECT author_id, name, publication_count AS papers
-        FROM author_stats
-        WHERE strip_accents(name) ILIKE strip_accents(?) ESCAPE '!'
+    """Rank exact names before prefixes, then other matches. Keep one-letter searches prefix-only."""
+    value = q.strip()
+    prefix = contains(value).removeprefix('%')
+    if len(value) < 2:
+        matches, terms = _NAME_MATCH, [prefix]
+    else:
+        matches, terms = _name_filter(value)
+    return query(f"""SELECT author_id, name, publication_count AS papers
+        FROM author_stats a
+        WHERE {matches}
         ORDER BY CASE WHEN lower(name) = lower(?) THEN 0
                       WHEN lower(strip_accents(name)) = lower(strip_accents(?)) THEN 1
-                      ELSE 2 END, papers DESC, author_id
-        LIMIT ?""", (f'{value}%', q.strip(), q.strip(), limit))
+                      WHEN {_NAME_MATCH} THEN 2
+                      ELSE 3 END, papers DESC, author_id
+        LIMIT ?""", (*terms, value, value, prefix, limit))
 
 
 @router.get('/catalog', response_model=ResearcherCatalogPage)
@@ -52,8 +72,9 @@ def catalog(
     params: list[object] = [min_publications]
 
     if q and q.strip():
-        clauses.append("strip_accents(a.name) ILIKE strip_accents(?) ESCAPE '!'")
-        params.append(search_term(q.strip()))
+        matches, terms = _name_filter(q)
+        clauses.append(matches)
+        params.extend(terms)
     if career_stage != 'All':
         clauses.append('m.career_stage = ?')
         params.append(career_stage)

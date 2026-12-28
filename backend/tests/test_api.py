@@ -139,7 +139,7 @@ class IntelligenceAPI(TestCase):
             db.executemany('INSERT INTO venue_stats VALUES (?, ?)', [(n, p) for _, n, p in rows])
 
         for route, key, expected in (
-            ('authors/suggest', 'author_id', [13, 11, 12]),
+            ('authors/suggest', 'author_id', [13, 11, 12, 14]),
             ('authors/search', 'author_id', [14, 11, 12, 13]),
             ('venues/search', 'venue_id', [14, 11, 12, 13]),
         ):
@@ -148,6 +148,22 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual([r[key] for r in self.get(url + 'rEeD')], expected)
                 self.assertEqual([r[key] for r in self.get(url + 'REED&limit=2')], expected[:2])
                 self.assertEqual([r[key] for r in self.get(url + 'r%25_')], [15])
+
+        # A single letter still matches only the beginning of a name.
+        self.assertEqual([r['author_id'] for r in self.get('/api/authors/suggest?q=r')],
+                         [11, 12, 17, 16, 15, 13])
+
+    def test_researcher_search_accepts_the_last_name_first(self):
+        for name in ('New Researcher', 'Researcher New', 'Researcher, New'):
+            for route in ('authors/search', 'authors/suggest', 'authors/catalog', 'search'):
+                with self.subTest(route=route, name=name):
+                    result = self.get(f'/api/{route}?q=' + quote(name))
+                    if route == 'authors/catalog':
+                        self.assertEqual(result['total'], 1)
+                        result = result['items']
+                    elif route == 'search':
+                        result = result['authors']
+                    self.assertEqual([r['name'] for r in result], ['New Researcher'])
 
     def test_accent_insensitive_name_searches(self):
         # Exact spellings have fewer papers than the prefix and substring matches.
@@ -168,9 +184,9 @@ class IntelligenceAPI(TestCase):
 
         expected_all = [23, 22, 24, 21, 20]
         for spelling, expected_suggest in (
-            ('Eva Cote', [21, 24, 20, 22]),
-            ('éVA CÔTÉ', [20, 24, 21, 22]),
-            ('E\u0301va Co\u0302te\u0301', [24, 21, 20, 22]),
+            ('Eva Cote', [21, 24, 20, 22, 23]),
+            ('éVA CÔTÉ', [20, 24, 21, 22, 23]),
+            ('E\u0301va Co\u0302te\u0301', [24, 21, 20, 22, 23]),
         ):
             for route, key, expected in (
                 ('authors/search', 'author_id', expected_all),
@@ -186,10 +202,10 @@ class IntelligenceAPI(TestCase):
                     self.assertEqual([(r[key], r['name']) for r in result],
                                      [(i, names[i]) for i in expected])
 
-        # A prefix still uses the previous publication count / ID ordering.
+        # Prefixes come before other matches even when the latter have more papers.
         with self.subTest(route='authors/suggest', spelling='Eva cot'):
             self.assertEqual([r['author_id'] for r in search('authors/suggest', 'Eva cot')],
-                             [22, 24, 21, 20])
+                             [22, 24, 21, 20, 23])
         # Folding must not change the meaning of escaped punctuation.
         for spelling in ('e!%_', 'é!%_'):
             for route in ('authors/search', 'authors/suggest', 'authors/catalog', 'venues/search'):
@@ -201,7 +217,7 @@ class IntelligenceAPI(TestCase):
                     self.assertEqual([r['name'] for r in result], [names[25]])
 
         with self.subTest(route='authors/catalog', paging=True):
-            page = search('authors/catalog', 'Eva Cote', limit=2, offset=1, min_publications=3)
+            page = search('authors/catalog', 'Cote, Eva', limit=2, offset=1, min_publications=3)
             self.assertEqual((page['total'], page['limit'], page['offset']), (3, 2, 1))
             self.assertEqual([r['author_id'] for r in page['items']], [22, 24])
 

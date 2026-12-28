@@ -522,6 +522,22 @@ def latest_author_publications(author_id: int, limit: int = 10) -> Evidence:
         {'author_id': author_id, 'year_nulls': 'excluded', 'tie_limit': limit})
 
 
+def newest_author_publications(author_id: int, limit: int = 10) -> Evidence:
+    """List the newest dated papers of an exact author ID over all years."""
+    limit = min(max(int(limit), 1), 10)
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    require_fields('publications', {'publication_id', 'db_key', 'title', 'year'})
+    rows = _select(
+        'SELECT DISTINCT p.publication_id, p.db_key, p.title, p.year '
+        'FROM publication_authors pa JOIN publications p ON p.publication_id=pa.publication_id '
+        'WHERE pa.author_id=? AND p.year IS NOT NULL '
+        'ORDER BY p.year DESC, p.publication_id LIMIT ?', (author_id, limit))
+    return Evidence('newest_author_publications', {'publications': rows},
+                    'Dated publication records linked to the exact author ID, newest stored year first; publication ID breaks ties',
+                    {'author_ids': [author_id], 'year_nulls': 'excluded', 'limit': limit,
+                     'qualification': AUTHOR_IDENTITY_NOTE})
+
+
 def title_classification(topic_name: str, year_from: int | None = None,
                          year_to: int | None = None, sample_limit: int = 5) -> list[Evidence]:
     """Recompute a project topic count from literal title-keyword matches."""

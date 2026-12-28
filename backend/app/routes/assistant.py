@@ -343,6 +343,23 @@ def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQue
     return _answer('answered', '\n'.join(lines), sources=sources, calculations=[_calculation(evidence)])
 
 
+def _newest_papers_answer(author: tools.Evidence) -> AssistantQueryResponse:
+    evidence = tools.newest_author_publications(int(author.row['author_id']))
+    papers = evidence.row['publications']
+    if not papers:
+        return _answer('insufficient_evidence',
+                       f"No dated DBLP publication record was found for {author.row['name']}, so the newest papers cannot be listed.",
+                       sources=[_source(author)], calculations=[_calculation(evidence)],
+                       code='no_dated_author_publications')
+    sources = [_source(tools.Evidence('paper', paper)) for paper in papers]
+    lines = [f"Newest DBLP papers by {author.row['name']}, up to {evidence.filters['limit']} (records without a year are excluded):"]
+    lines.extend(f"{i}. {source['title']} ({paper['year']})"
+                 for i, (source, paper) in enumerate(zip(sources, papers), 1))
+    lines.append('DBLP stores the year, not the order of publications within that year. Author names may group homonyms.')
+    return _answer('answered', '\n'.join(lines), sources=[_source(author), *sources],
+                   calculations=[_calculation(evidence)])
+
+
 def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryResponse | None:
     """Run only a validated local intent through existing bounded DBLP tools."""
     intent, slots = plan['intent'], plan['slots']
@@ -614,16 +631,22 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             source = _source(found[0])
             return _answer('answered', f"Found the DBLP record: {source['title']}.", sources=[source])
 
-        latest_paper_match = re.search(
-            r"^\s*(?:what\s+is|what's|tell\s+me)\s+(.+?)(?:'s)?\s+"
-            r"(?:last|latest|most\s+recent)\s+"
+        papers_by_match = re.search(
+            r"^\s*(?:(?:what\s+(?:is|are)|what['’]s|tell\s+me|show(?:\s+me)?|list|find)\s+)?(?:the\s+)?"
+            r"(?:last|latest|newest|(?:most\s+)?recent)\s+(?:paper|publication)(?P<list>s)?"
+            r"\s+by\s+(?P<author>.+?)[?!.]*\s*$", q, re.I)
+        latest_paper_match = papers_by_match or re.search(
+            r"^\s*(?:what\s+is|what's|tell\s+me)\s+(?!the\s+(?:last|latest|newest|most)\s)(?P<author>.+?)(?:'s)?\s+"
+            r"(?:last|latest|newest|most\s+recent)\s+"
             r"(?:(?:worked|working)\s+on\s+)?(?:paper|publication)"
             r"(?:'s)?(?:\s+title)?\s*[?!.]*\s*$", q, re.I)
         if latest_paper_match:
-            author_name = re.sub(r"['’]s$", '', latest_paper_match.group(1).strip()).strip('"“” ')
+            author_name = re.sub(r"['’]s$", '', latest_paper_match['author'].strip()).strip('"“” ')
             authors, error = _resolve('author', author_name)
             if error:
                 return error
+            if papers_by_match and papers_by_match['list']:
+                return _newest_papers_answer(authors[0])
             author_source = _source(authors[0])
             evidence = tools.latest_author_publications(int(authors[0].row['author_id']))
             papers = evidence.row['publications']

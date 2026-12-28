@@ -923,6 +923,64 @@ class IntelligenceAPI(TestCase):
         answer = self.ask('How many papers did Same Name publish in New Venue?')
         self.assertEqual(answer['status'], 'ambiguous')
 
+    def test_assistant_lists_the_newest_papers_of_a_researcher(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            # Eleven older papers, so the list has to stop at ten. One names the author twice.
+            db.executemany("INSERT INTO publications VALUES (?, ?, 1, 'article', ?, ?)",
+                           [(n, 1960 + n, f'Older Paper {n}', f'conf/test/p{n}') for n in range(20, 31)])
+            db.executemany('INSERT INTO publication_authors VALUES (?, 3)', [(n,) for n in (*range(20, 31), 30, 8)])
+
+        expected = self.ask('Latest papers by New Researcher')
+        self.assertEqual(expected['status'], 'answered', expected)
+        self.assertEqual(expected['answer'].splitlines()[1:-1], [
+            f'1. Autonomous Robotics and Navigation ({self.end + 2})',
+            f'2. Future Advances in Machine Learning ({self.end + 1})',
+            f'3. Cybersecurity Intrusion Detection Systems ({self.end})',
+            f'4. Blockchain Smart Contracts and Consensus ({self.end})',
+            *(f'{i}. Older Paper {n} ({1960 + n})' for i, n in enumerate(range(30, 24, -1), 5))])
+        self.assertEqual([source['href'] for source in expected['sources']],
+                         ['/authors/3', *(f'/papers/{n}' for n in (7, 6, 4, 5, *range(30, 24, -1)))])
+        # The page repeats every line with its records unless all lines cite the same ones.
+        self.assertEqual(len({tuple(claim['source_refs']) for claim in expected['claims']}), 1)
+
+        for question in ('Newest papers by New Researcher', 'Recent papers by New Researcher?',
+                         'most recent publications by “New Researcher”', 'What are the latest papers by New Researcher?',
+                         'Show me the newest papers by New Researcher', 'List recent publications by New Researcher.'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                for field in ('status', 'answer', 'sources', 'calculations'):
+                    self.assertEqual(answer[field], expected[field], question)
+
+    def test_assistant_finds_the_newest_paper_in_either_word_order(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO authors VALUES (20, 'Two Papers'), (21, 'Undated Only')")
+            db.execute('INSERT INTO publication_authors VALUES (4, 20), (5, 20), (8, 21)')
+
+        for name, status in (('New Researcher', 'answered'), ('Two Papers', 'ambiguous'),
+                             ('Undated Only', 'insufficient_evidence'), ('Nobody Known', 'not_found')):
+            expected = self.ask(f"What is {name}'s latest paper?")
+            self.assertEqual(expected['status'], status, expected)
+            for question in (f'What is the most recent paper by {name}?', f'Newest paper by {name}',
+                             f"What is {name}'s newest paper?"):
+                with self.subTest(question=question):
+                    answer = self.ask(question)
+                    for field in ('status', 'answer', 'sources', 'calculations'):
+                        self.assertEqual(answer[field], expected[field], question)
+        self.assertEqual(self.ask('What is the newest paper?')['limitation_code'], 'no_supported_route')
+
+    def test_assistant_does_not_list_undated_papers_as_the_newest(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO authors VALUES (20, 'Undated Only')")
+            db.execute('INSERT INTO publication_authors VALUES (8, 20), (8, 4)')
+
+        some = self.ask('Latest papers by Solo Researcher')
+        self.assertEqual([source['href'] for source in some['sources']], ['/authors/4', '/papers/9'])
+        self.assertNotIn('Undated Database Systems', some['answer'])
+        none = self.ask('Latest papers by Undated Only')
+        self.assertEqual(none['status'], 'insufficient_evidence', none)
+        self.assertEqual(none['limitation_code'], 'no_dated_author_publications')
+        self.assertEqual([source['href'] for source in none['sources']], ['/authors/20'])
+
     def test_assistant_counts_papers_in_one_year(self):
         answer = self.ask('How many papers did New Researcher publish in 2020?')
         self.assertEqual(answer['status'], 'answered')

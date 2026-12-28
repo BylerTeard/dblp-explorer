@@ -3,6 +3,7 @@ import { api } from '../api'
 import type { NavLink } from '../App'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { paperTitle } from '../lib/format'
+import { matchingTopics } from '../lib/suggestions'
 import { TypeMark } from './Lists'
 import { Name } from './Page'
 
@@ -35,13 +36,13 @@ export function CommandPalette({ pages, onClose }: { pages: NavLink[]; onClose: 
   useEffect(() => {
     if (query.length < 2) return
     const controller = new AbortController()
-    Promise.all([api.search(query, controller.signal), api.topics(undefined, controller.signal)])
+    Promise.all([api.search(query, controller.signal), matchingTopics(query, controller.signal)])
       .then(([result, topics]) => {
         if (controller.signal.aborted) return
         setFound({ query, hits: [
           ...result.authors.slice(0, 6).map(a => ({ href: `/authors/${a.author_id}`, title: a.name, group: 'Researchers' })),
           ...(result.papers ?? []).slice(0, 6).map(p => ({ href: `/papers/${p.publication_id}`, title: paperTitle(p.title), group: 'Papers', type: p.type ?? '' })),
-          ...topics.filter(t => t.topic_name.toLowerCase().includes(query.toLowerCase())).slice(0, 6).map(t => ({ href: `/topics/${t.topic_id}`, title: t.topic_name, group: 'Topics' })),
+          ...topics.map(t => ({ href: `/topics/${t.topic_id}`, title: t.topic_name, group: 'Topics' })),
           ...result.venues.slice(0, 6).map(v => ({ href: `/venues/${v.venue_id}`, title: v.name, group: 'Venues' })),
         ] })
       })

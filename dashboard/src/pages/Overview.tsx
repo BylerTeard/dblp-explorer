@@ -22,7 +22,7 @@ export default function Overview() {
   return (
     <>
       <PageHeader title="Computer science, one record at a time" note={o ? `Search and compare the DBLP bibliography, from ${o.first_year} to today` : 'Search and compare the DBLP bibliography'} />
-      <SearchBar large shortcut label="Paper title, researcher or venue" />
+      <SearchBar large shortcut label="Paper, researcher, venue or topic" />
       <Columns>
         <PapersPerYear />
         <Section title="Largest venues" note="Papers in DBLP, all years" action={<a href="/venues">All venues</a>}>

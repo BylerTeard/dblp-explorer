@@ -507,6 +507,38 @@ class IntelligenceAPI(TestCase):
         self.assertIn('New Researcher has 4 distinct', self.ask('How many papers did New Researcher publish?')['answer'])
         self.assertEqual(self.ask('How many papers did Nobody Known publish?')['status'], 'not_found')
 
+    def test_assistant_recognizes_collaborator_questions(self):
+        expected = self.ask('Who collaborated with New Researcher?')
+        self.assertEqual(expected['status'], 'answered', expected)
+        for question in ('Who worked with New Researcher?',
+                         'Who has worked with New Researcher?',
+                         'Who did New Researcher write with?',
+                         'Who has coauthored with New Researcher?',
+                         'Collaborators of New Researcher'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['answer'], expected['answer'])
+                self.assertEqual(answer['sources'], expected['sources'])
+                self.assertEqual(answer['calculations'], expected['calculations'])
+
+    def test_assistant_formats_each_collaborator_count(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+
+        offline = self.ask('Who are the coauthors of Example Author 0001?')
+        plan = {'intent': 'collaborator_ranking', 'slots': {'author': 'Example Author 0001'}}
+        with patch('backend.app.routes.assistant.interpret_database_question', return_value=None), \
+             patch('backend.app.routes.assistant.interpret_question', return_value=plan) as interpret:
+            interpreted = self.ask('List the people writing with Example Author 0001')
+            interpret.assert_called_once()
+        for route, answer in [('offline', offline), ('interpreted', interpreted)]:
+            with self.subTest(route=route):
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['answer'].splitlines()[1:3], [
+                    '1. Same Name — 2 shared publications',
+                    '2. New Researcher — 1 shared publication',
+                ])
+
     def test_assistant_counts_shared_papers(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")

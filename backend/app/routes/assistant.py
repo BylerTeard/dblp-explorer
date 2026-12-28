@@ -254,6 +254,26 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                    calculations=[_calculation(evidence)])
 
 
+def _collaborator_answer(name: str) -> AssistantQueryResponse:
+    found, error = _resolve('author', name)
+    if error:
+        return error
+    author = found[0]
+    evidence = tools.author_collaborators(int(author.row['author_id']))
+    rows = evidence.row['collaborators']
+    if not rows:
+        return _answer('answered',
+                       f"No shared DBLP publication records were found for {author.row['name']} and other resolved author records.",
+                       sources=[_source(author)], calculations=[_calculation(evidence)])
+    lines = [f"Authors with the most shared DBLP publication records with {author.row['name']}:"]
+    for i, row in enumerate(rows, 1):
+        count = int(row['shared_publications'])
+        lines.append(f"{i}. {row['name']} — {count:,} shared publication{'' if count == 1 else 's'}")
+    lines.append('Author names may group homonyms.')
+    sources = [_source(author), *(_source(tools.Evidence('author', row)) for row in rows)]
+    return _answer('answered', '\n'.join(lines), sources=sources, calculations=[_calculation(evidence)])
+
+
 def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryResponse | None:
     """Run only a validated local intent through existing bounded DBLP tools."""
     intent, slots = plan['intent'], plan['slots']
@@ -332,19 +352,7 @@ def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryR
         text = f"The matched author records share {int(evidence.row['shared_count']):,} distinct DBLP publication records. Author names may group homonyms."
         return _answer('answered', text, sources=source_rows, calculations=[_calculation(evidence)])
     if intent == 'collaborator_ranking':
-        entity, error = _resolve('author', slots['author'])
-        if error:
-            return error
-        evidence = tools.author_collaborators(int(entity[0].row['author_id']))
-        rows = evidence.row['collaborators']
-        if not rows:
-            return _answer('answered',
-                           f"No shared DBLP publication records were found for {entity[0].row['name']} and other resolved author records.",
-                           sources=[_source(entity[0])], calculations=[_calculation(evidence)])
-        lines = [f"{i}. {row['name']} — {int(row['shared_publications']):,} shared publications" for i, row in enumerate(rows, 1)]
-        sources = [_source(entity[0]), *(_source(tools.Evidence('author', row)) for row in rows)]
-        return _answer('answered', f"Authors with the most shared DBLP publication records with {entity[0].row['name']}:\n" + '\n'.join(lines) + '\nAuthor names may group homonyms.',
-                       sources=sources, calculations=[_calculation(evidence)])
+        return _collaborator_answer(slots['author'])
     if intent == 'exact_title_lookup':
         found = tools.exact_title(slots['title'])
         if not found:
@@ -632,30 +640,14 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                            calculations=[_calculation(evidence)])
 
         collaborator_match = re.search(
-            r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated)\s+with\s+|'
+            r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated|worked)\s+with\s+|'
             r'who\s+are\s+(?:the\s+)?(?:coauthors|collaborators)\s+of\s+|'
             r'(?:coauthors|collaborators)\s+of\s+)(.+?)[?!.]*\s*$', q, re.I)
+        if not collaborator_match:
+            collaborator_match = re.search(r'^\s*who\s+did\s+(.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
         if collaborator_match:
             name = collaborator_match.group(1).strip().strip('“”"\'')
-            found, error = _resolve('author', name)
-            if error:
-                return error
-            author_id = int(found[0].row['author_id'])
-            evidence = tools.author_collaborators(author_id)
-            collaborators = evidence.row['collaborators']
-            if not collaborators:
-                return _answer('answered',
-                               f"No shared DBLP publication records were found for {found[0].row['name']} and other resolved author records.",
-                               sources=[_source(found[0])], calculations=[_calculation(evidence)])
-            lines = [f"{i}. {row['name']} — {int(row['shared_publications']):,} shared publications"
-                     for i, row in enumerate(collaborators, 1)]
-            collaborator_sources = [
-                _source(tools.Evidence('author', row)) for row in collaborators]
-            return _answer('answered',
-                           f"Authors with the most shared DBLP publication records with {found[0].row['name']}:\n" +
-                           '\n'.join(lines) + f"\nAuthor names may group homonyms.",
-                           sources=[_source(found[0]), *collaborator_sources],
-                           calculations=[_calculation(evidence)])
+            return _collaborator_answer(name)
 
         compare_match = re.search(r'^\s*compare\s+(authors?|venues?)\s+(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
         if compare_match:

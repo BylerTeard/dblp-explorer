@@ -40,7 +40,7 @@ def search_publications(
 
     if q and len(q.strip()) >= 2:
         terms = title_terms(q)
-        clauses.extend(["p.title ILIKE ? ESCAPE '!'"] * len(terms))
+        clauses.extend(["strip_accents(p.title) ILIKE strip_accents(?) ESCAPE '!'"] * len(terms))
         params.extend(terms)
 
     if start_year is not None:

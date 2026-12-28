@@ -210,9 +210,8 @@ class IntelligenceAPI(TestCase):
         with self.subTest(route='search'):
             self.assertEqual([r['author_id'] for r in unified['authors']], expected_all)
             self.assertEqual([r['venue_id'] for r in unified['venues']], expected_all)
-        # Paper title matching is intentionally unaffected.
-        self.assertEqual(unified['papers'], [])
-        self.assertEqual([r['publication_id'] for r in search('search', 'Éva Côté')['papers']], [100])
+            self.assertEqual([r['title'] for r in unified['papers']], ['Éva Côté article'])
+            self.assertEqual([r['publication_id'] for r in search('search', 'Éva Côté')['papers']], [100])
 
     def test_researcher_catalog_filters_by_most_frequent_topic(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
@@ -382,7 +381,8 @@ class IntelligenceAPI(TestCase):
 
     def test_titles_contain_all_words_in_any_order(self):
         titles = {101: 'Zeta Query Optimization in Large Trees', 102: 'Optimization of a Zeta Query',
-                  103: 'Zeta R Trees', 104: 'Zeta 100% _ Wow!', 105: 'Zeta 1000 Wow'}
+                  103: 'Zeta R Trees', 104: 'Zeta 100% _ Wow!', 105: 'Zeta 1000 Wow',
+                  106: 'Zeta Paul Erdős', 107: 'Zeta Erdos and Paul'}
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.executemany("INSERT INTO publications VALUES (?, 2020, 1, 'article', ?, NULL)", list(titles.items()))
 
@@ -401,6 +401,10 @@ class IntelligenceAPI(TestCase):
             ('zeta 100%', {104}),
             ('zeta _', {104}),
             ('zeta wow!', {104}),
+            ('Paul Erdos', {106, 107}),
+            ('ERDŐS Paul', {106, 107}),
+            ('"Paul Erdos"', {106}),
+            ('“Paul Erdo\u030bs”', {106}),
             ('""', set()),
             (' '.join(['zeta'] * 20), set(titles)),
         ):

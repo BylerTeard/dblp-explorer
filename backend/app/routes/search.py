@@ -16,7 +16,7 @@ def search(q: str = Query(min_length=2, max_length=120), limit: int = Query(6, g
     # publication listing path, which also counts every match and enriches each
     # result with author and topic collections.
     terms = title_terms(q)
-    matches = ' AND '.join(["p.title ILIKE ? ESCAPE '!'"] * len(terms))
+    matches = ' AND '.join(["strip_accents(p.title) ILIKE strip_accents(?) ESCAPE '!'"] * len(terms))
     papers = query(f'''
         SELECT p.publication_id, p.title, p.year, p.type, p.venue_id,
                v.name AS venue_name

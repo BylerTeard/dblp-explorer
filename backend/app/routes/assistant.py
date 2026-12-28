@@ -225,6 +225,22 @@ def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
     return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
 
 
+def _corpus_count_answer(year_from: int | None, year_to: int | None) -> AssistantQueryResponse:
+    evidence = tools.corpus_count(year_from, year_to)
+    count = int(evidence.row['publication_count'])
+    interval = ''
+    if year_from is not None and year_to is not None:
+        interval = f' in {year_from}' if year_from == year_to else f' from {year_from} to {year_to}'
+    elif year_from is not None:
+        interval = f' from {year_from} onward'
+    elif year_to is not None:
+        interval = f' through {year_to}'
+    return _answer('answered',
+                   f"The active DBLP dataset contains {count:,} publication record{'s' if count != 1 else ''}"
+                   f"{interval} across stored publication types.",
+                   calculations=[_calculation(evidence)])
+
+
 def _ranking_answer(kind: str, question: str, year_from: int | None,
                     year_to: int | None) -> AssistantQueryResponse:
     # Only a count attached to the ranked noun can set the limit, never a year filter.
@@ -278,10 +294,7 @@ def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryR
             return error
         return _paper_count_answer(kind, entity[0], year_from, year_to)
     if intent == 'corpus_publication_count':
-        evidence = tools.corpus_count()
-        return _answer('answered',
-                       f"The active DBLP dataset contains {int(evidence.row['publication_count']):,} publication records across stored publication types.",
-                       calculations=[_calculation(evidence)])
+        return _corpus_count_answer(year_from, year_to)
     if intent in {'author_ranking', 'venue_ranking'}:
         kind = 'author' if intent == 'author_ranking' else 'venue'
         return _ranking_answer(kind, question, year_from, year_to)
@@ -690,6 +703,13 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'^\s*(?:(?:please\s+)?(?:can|could|would)\s+you\s+)?'
             r'(?:(?:please\s+)?(?:tell|show)\s+me\s+|'
             r'(?:i\s+(?:would\s+like|want)\s+to\s+know\s+))', '', q, flags=re.I)
+        if re.fullmatch(
+                r'how\s+many\s+(?:papers|publications)'
+                r'(?:\s+(?:are|were)(?:\s+(?:there|published))?)?'
+                r'(?:\s+in\s+(?:the\s+)?(?:dblp\s+)?(?:database|dataset|corpus))?'
+                + _YEAR_PHRASE + r'[?!.]*', author_question, re.I):
+            return _corpus_count_answer(year_from, year_to)
+
         author_match = re.search(
             r'^\s*(?:how\s+(?:many|much)\s+(?:papers|publications)\s+'
             r'(?:(?:does|do|did)\s+|(?:has|have)\s+)?|'
@@ -731,10 +751,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             return _paper_count_answer('venue', found[0], year_from, year_to)
 
         if re.search(r'\bhow many\b.*\b(?:publications|papers)\b.*\b(?:dataset|dblp|database|corpus|stored)\b|\b(?:total|count)\s+(?:of\s+)?(?:all\s+)?(?:dblp\s+)?(?:publications|papers)\b', lower):
-            evidence = tools.corpus_count()
-            return _answer('answered',
-                           f"The active DBLP dataset contains {int(evidence.row['publication_count']):,} publication records across stored publication types.",
-                           calculations=[_calculation(evidence)])
+            return _corpus_count_answer(year_from, year_to)
 
         try:
             database_plan = interpret_database_question(q)

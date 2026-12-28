@@ -188,11 +188,26 @@ def publication_count(kind: EntityKind, entity_id: int,
     return Evidence('calculation', row, description, filters)
 
 
-def corpus_count() -> Evidence:
-    require_fields('publications', {'publication_id'})
-    row = _select('SELECT count(*) AS publication_count FROM publications')[0]
-    return Evidence('calculation', row,
-                    'COUNT(*) over every stored publication row, including empty-title rows', {})
+def corpus_count(year_from: int | None = None, year_to: int | None = None) -> Evidence:
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    conditions = []
+    params = []
+    filters = {}
+    if year_from is not None:
+        conditions.append('year >= ?')
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        conditions.append('year <= ?')
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
+    require_fields('publications', {'publication_id', 'year'} if conditions else {'publication_id'})
+    where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+    row = _select('SELECT count(*) AS publication_count FROM publications' + where, tuple(params))[0]
+    description = ('COUNT(*) over stored publication rows in the requested years, including empty-title rows'
+                   if conditions else 'COUNT(*) over every stored publication row, including empty-title rows')
+    return Evidence('calculation', row, description, filters)
 
 
 def venue_ranking(limit: int = 10, year_from: int | None = None,

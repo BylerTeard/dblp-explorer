@@ -3,6 +3,7 @@ import type { FormEvent, KeyboardEvent, MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { api, type AssistantResponse, type AssistantStatus } from '../api'
 import { askAssistant } from '../lib/assistant'
+import { readLastAnswer, writeLastAnswer } from '../lib/lastAnswer'
 import { Loading, Name, PageHeader, Section } from '../components/Page'
 
 const STATUS: Record<AssistantStatus, string> = {
@@ -28,8 +29,9 @@ function renderAnswerLine(line: string) {
 }
 
 export default function Assistant() {
-  const [query, setQuery] = useState('')
-  const [result, setResult] = useState<AssistantResponse | null>(null)
+  const [initial] = useState(readLastAnswer)
+  const [query, setQuery] = useState(initial?.question ?? '')
+  const [result, setResult] = useState<AssistantResponse | null>(initial?.result ?? null)
   const active = useRef<AbortController | null>(null)
   const askedAt = useRef(0)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -56,6 +58,16 @@ export default function Assistant() {
     } finally {
       setDownloadingFormat(null)
     }
+  }
+
+  function startAgain() {
+    writeLastAnswer(null)
+    setQuery('')
+    setResult(null)
+    setPhase('idle')
+    setError('')
+    setExportError('')
+    field.current?.focus()
   }
 
   function stop() {
@@ -128,7 +140,10 @@ export default function Assistant() {
         <textarea ref={field} id="question" value={query} onChange={event => setQuery(event.target.value)} placeholder="Your question" maxLength={1000} minLength={3} required rows={3} readOnly={loading} onKeyDown={sendOnEnter} />
         <div>
           <span className="note">{query.length > 800 ? `${query.length} of 1000 characters` : 'Enter sends, Shift and Enter starts a new line'}</span>
-          <button type="submit" className="primary" disabled={!loading && query.trim().length < 3} onClick={ignoreDoubleClick}>{loading ? 'Stop' : 'Ask'}</button>
+          <div className="actions">
+            {!loading && (result || error || phase === 'stopped') && <button type="button" className="plain" onClick={startAgain}>Start again</button>}
+            <button type="submit" className="primary" disabled={!loading && query.trim().length < 3} onClick={ignoreDoubleClick}>{loading ? 'Stop' : 'Ask'}</button>
+          </div>
         </div>
       </form>
 

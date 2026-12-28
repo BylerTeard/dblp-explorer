@@ -467,9 +467,10 @@ export const api = {
     if (!reader) throw new Error('No readable stream available')
     const decoder = new TextDecoder()
     let buffer = ''
+    let complete = false
     while (true) {
       const { done, value } = await reader.read()
-      if (done) break
+      if (done) return complete
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
       buffer = lines.pop() ?? ''
@@ -485,6 +486,9 @@ export const api = {
               onInit(data)
             } else if (data.type === 'token') {
               onToken(data.token)
+            } else if (data.type === 'done') {
+              // A connection can close while the answer is still incomplete.
+              complete = true
             } else if (data.type === 'error') {
               failure = data.message
             }

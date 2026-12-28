@@ -678,6 +678,52 @@ class IntelligenceAPI(TestCase):
                 interpreted = _execute_interpreted_plan({'intent': 'coauthor_pair', 'slots': pair})
                 self.assertIn(sentence, interpreted.answer)
 
+    def test_assistant_compares_names_without_their_kind(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+            # A name of both kinds is clear when the other name has only one.
+            db.execute("INSERT INTO authors VALUES (20, 'Test Journal')")
+
+        for kind, names, ids in (('venues', 'New Venue and Test Journal', [2, 1]),
+                                 ('venues', 'New Venue vs. Test Journal from 2000 to 2001', [2, 1]),
+                                 ('authors', 'New Researcher and Example Author 0001', [3, 1]),
+                                 ('researchers', 'New Researcher vs Example Author 0001?', [3, 1])):
+            with self.subTest(names=names):
+                expected = self.ask(f"Compare {'authors' if kind == 'researchers' else kind} {names}")
+                self.assertEqual(expected['status'], 'answered', expected)
+                self.assertEqual(expected['calculations'][0]['filters']['entity_ids'], ids)
+                for question in (f'Compare {names}', f'Compare {kind} {names}'):
+                    answer = self.ask(question)
+                    for field in ('status', 'answer', 'sources', 'calculations'):
+                        self.assertEqual(answer[field], expected[field], question)
+
+    def test_assistant_names_the_missing_side_of_a_comparison(self):
+        for known in ('New Venue', 'New Researcher'):
+            for names in (f'{known} and Nobody Known', f'Nobody Known and {known}'):
+                with self.subTest(names=names):
+                    answer = self.ask(f'Compare {names}')
+                    self.assertEqual(answer['status'], 'not_found', answer)
+                    self.assertIn('“Nobody Known”', answer['answer'])
+                    self.assertNotIn(known, answer['answer'])
+                    self.assertEqual(answer['calculations'][0]['filters']['exact_value'], 'Nobody Known')
+
+    def test_assistant_does_not_guess_what_to_compare(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO venues VALUES (20, 'New Researcher'), (21, 'Solo Researcher')")
+
+        names = 'New Researcher and Solo Researcher'
+        answer = self.ask(f'Compare {names}')
+        self.assertEqual(answer['status'], 'ambiguous', answer)
+        for kind, ids in (('authors', [3, 4]), ('venues', [20, 21])):
+            self.assertIn(f'“Compare {kind} {names}”', answer['answer'])
+            chosen = self.ask(f'Compare {kind} {names}')
+            self.assertEqual(chosen['status'], 'answered', chosen)
+            self.assertEqual(chosen['calculations'][0]['filters']['entity_ids'], ids)
+
+        mixed = self.ask('Compare New Venue and 100% Literal')
+        self.assertEqual(mixed['status'], 'outside_scope')
+        self.assertIn('One of these names is an author and the other is a venue', mixed['answer'])
+
     def test_assistant_identifies_only_the_missing_coauthor(self):
         for question in ('How many papers did Nobody Known and New Researcher write together?',
                          'How many publications did New Researcher and Nobody Known coauthor?'):

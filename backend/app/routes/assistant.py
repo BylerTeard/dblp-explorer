@@ -215,6 +215,27 @@ def _resolve(kind: str, name: str) -> tuple[list[tools.Evidence], AssistantQuery
     return found, None
 
 
+def _comparison_kind(names: list[str]) -> tuple[str | None, AssistantQueryResponse | None]:
+    """Find what two names have in common when the question does not say “authors” or “venues”."""
+    first, second = ([kind for kind in ('author', 'venue') if tools.resolve_entity(kind, name)] for name in names)
+    if not first and not second:
+        return None, None
+    if not first or not second:
+        known, missing = (first, names[1]) if first else (second, names[0])
+        return None, _resolve(known[0], missing)[1]
+    shared = [kind for kind in first if kind in second]
+    if len(shared) == 1:
+        return shared[0], None
+    if shared:
+        return None, _answer('ambiguous',
+                             'Both names exist as authors and as venues. Please add the word, as in '
+                             f'“Compare authors {names[0]} and {names[1]}” or “Compare venues {names[0]} and {names[1]}”.',
+                             code='comparison_kind_required')
+    return None, _answer('outside_scope',
+                         'One of these names is an author and the other is a venue. Only two authors or two venues can be compared.',
+                         code='comparison_kinds_differ')
+
+
 def _counted(count: int, noun: str) -> str:
     return f"{count:,} {noun}{'' if count == 1 else 's'}"
 
@@ -669,10 +690,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             name = collaborator_match.group(1).strip().strip('“”"\'')
             return _collaborator_answer(name)
 
-        compare_match = re.search(r'^\s*compare\s+(authors?|venues?)\s+(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
+        compare_match = re.search(r'^\s*compare\s+(?:(authors?|researchers?|venues?)\s+)?(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
+        kind = None
         if compare_match:
-            kind = 'author' if compare_match.group(1).lower().startswith('author') else 'venue'
             names = [part.strip().strip('“”\"\'') for part in (compare_match.group(2), compare_match.group(3))]
+            if compare_match.group(1):
+                kind = 'venue' if compare_match.group(1).lower().startswith('venue') else 'author'
+            else:
+                kind, error = _comparison_kind(names)
+                if error:
+                    return error
+        if kind:
             if compare_match.group(4):
                 year_from, year_to = int(compare_match.group(4)), int(compare_match.group(5))
             entities = []
